@@ -6,11 +6,24 @@ import TrackMap from './components/TrackMap';
 import LandingPage from './components/LandingPage';
 import ErrorBoundary from './components/ErrorBoundary';
 import SpeedTrace from './components/SpeedTrace';
+import PitAnalyzer from './components/PitAnalyzer';
 import RadioPanel from './components/RadioPanel';
 import RadioContextReplay from './components/RadioContextReplay';
 import RaceControlFeed from './components/RaceControlFeed';
 import DriverInsightCard from './components/DriverInsightCard';
 import { Thermometer, CloudRain, Clock, Sun, Droplets, Wind, RotateCcw } from 'lucide-react';
+
+const TRACK_STYLE_OPTIONS = ['plain', 'sector', 'heat'];
+const TRACK_STYLE_LABELS = {
+  plain: 'Track: Plain',
+  sector: 'Track: Sectors',
+  heat: 'Track: Heat',
+};
+const TRACK_STYLE_TITLES = {
+  plain: 'Plain track view',
+  sector: 'Sector overlay track view',
+  heat: 'Heat map track view',
+};
 
 function formatTrackTime(isoString, gmtOffset) {
   if (!isoString || !gmtOffset) return '—';
@@ -21,7 +34,7 @@ function formatTrackTime(isoString, gmtOffset) {
     const offsetMs = (parts[0] * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0)) * 1000;
     const trackDate = new Date(date.getTime() + offsetMs);
     return trackDate.toISOString().substr(11, 8);
-  } catch (e) {
+  } catch {
     return '—';
   }
 }
@@ -161,6 +174,8 @@ function App() {
 
   const [showLanding, setShowLanding] = useState(true);
   const [showDriverLabels, setShowDriverLabels] = useState(true);
+  const [showTrackFps, setShowTrackFps] = useState(false);
+  const [trackStyle, setTrackStyle] = useState('sector');
   const [leaderboard, setLeaderboard] = useState([]);
   const [selectedDriver, setSelectedDriver] = useState(null);
   const [compareDriver, setCompareDriver] = useState(null);
@@ -172,6 +187,8 @@ function App() {
   const [stintsData, setStintsData] = useState({});
   const [lapsData, setLapsData] = useState({});
   const [pitData, setPitData] = useState({});
+  const [pitHotspot, setPitHotspot] = useState(null);
+  const [selectedPitEventId, setSelectedPitEventId] = useState(null);
   const [positionData, setPositionData] = useState({});
   const [raceControl, setRaceControl] = useState([]);
   const [totalLaps, setTotalLaps] = useState(null);
@@ -240,6 +257,30 @@ function App() {
     }
     return () => { isSubscribed = false; };
   }, [showLanding, config.session_key, config.mode]); // REMOVED isConnected to prevent seek-hammering
+
+  useEffect(() => {
+    if (showLanding) return;
+    const isLive = config.session_key === 'latest' || config.mode === 'live';
+    const hotspotSessionKey = isLive ? raceInfo?.session?.session_key : config.session_key;
+    if (!hotspotSessionKey) return;
+    // Only fetch once we have real pit stops — avoids blocking the initial session load
+    const totalStops = Object.values(pitData).reduce((sum, stops) => sum + (Array.isArray(stops) ? stops.filter(s => Number(s?.lap_number) > 1).length : 0), 0);
+    if (totalStops === 0) return;
+
+    let isSubscribed = true;
+    fetchApiJson(`/pit-hotspot?session_key=${hotspotSessionKey}`)
+      .then((data) => {
+        if (!isSubscribed) return;
+        setPitHotspot(data?.hotspot ? data : null);
+      })
+      .catch(() => {
+        if (isSubscribed) setPitHotspot(null);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [showLanding, config.session_key, config.mode, raceInfo?.session?.session_key, pitData]);
 
   // Fetch total laps from circuit data
   useEffect(() => {
@@ -313,12 +354,104 @@ function App() {
     return tallies;
   }, [stintsData, currentLap]);
 
+  const pitEvents = useMemo(() => {
+    const events = [];
+    for (const [driverNumber, stops] of Object.entries(pitData)) {
+      if (!Array.isArray(stops)) continue;
+      const stints = Array.isArray(stintsData[driverNumber]) ? stintsData[driverNumber] : [];
+      const orderedStints = [...stints].sort((a, b) => (a?.lap_start || 0) - (b?.lap_start || 0));
+      stops
+        .filter((stop) => Number(stop?.lap_number) > 1 && stop?.date)
+        .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
+        .forEach((stop, index) => {
+          const lapNumber = Number(stop.lap_number) || null;
+          const timestampMs = Date.parse(stop.date);
+          const compoundOutIndex = orderedStints.findIndex((stint) => (
+            lapNumber != null
+            && lapNumber >= (stint?.lap_start || 0)
+            && (stint?.lap_end == null || lapNumber <= stint.lap_end)
+          ));
+          const compoundOut = compoundOutIndex >= 0 ? orderedStints[compoundOutIndex]?.compound || null : null;
+          const compoundIn = compoundOutIndex >= 0 ? orderedStints[compoundOutIndex + 1]?.compound || null : null;
+          const meta = driverMetaByNumber[String(driverNumber)] || {};
+          events.push({
+            id: `${driverNumber}-${stop.date}-${index}`,
+            driverNumber: String(driverNumber),
+            abbr: meta.abbr || String(driverNumber),
+            color: meta.color || '#ffffff',
+            fullName: meta.fullName || `Driver ${driverNumber}`,
+            teamName: meta.teamName || 'Independent',
+            lapNumber,
+            laneDuration: Number(stop.lane_duration ?? stop.pit_duration),
+            stopDuration: Number(stop.stop_duration),
+            date: stop.date,
+            timestampMs,
+            compoundOut,
+            compoundIn,
+          });
+        });
+    }
+    return events.sort((a, b) => a.timestampMs - b.timestampMs);
+  }, [pitData, stintsData, driverMetaByNumber]);
+
+  const visiblePitEvents = useMemo(() => {
+    if (!pitEvents.length) return [];
+    const replayMs = replayCursor ? Date.parse(replayCursor) : NaN;
+    if (Number.isFinite(replayMs)) {
+      return pitEvents.filter((event) => event.timestampMs <= replayMs);
+    }
+    return pitEvents.filter((event) => event.lapNumber == null || event.lapNumber <= currentLap);
+  }, [pitEvents, replayCursor, currentLap]);
+
+  const activePitEvent = useMemo(() => {
+    if (!visiblePitEvents.length) return null;
+    return visiblePitEvents[visiblePitEvents.length - 1] || null;
+  }, [visiblePitEvents]);
+
+  const confirmedOutDriverNumbers = useMemo(() => {
+    const strictOutPatterns = [
+      /\bRETIRED\b/i,
+      /WILL NOT CONTINUE/i,
+      /OUT OF (?:THE )?SESSION/i,
+      /WITHDRAWN/i,
+      /TAKE NO FURTHER PART/i,
+    ];
+
+    const replayMs = replayCursor ? Date.parse(replayCursor) : NaN;
+
+    return new Set(
+      (raceControl || [])
+        .filter((message) => {
+          const driverNumber = message?.driver_number;
+          const text = String(message?.message || '');
+          if (driverNumber == null || !text) return false;
+          if (!strictOutPatterns.some((pattern) => pattern.test(text))) return false;
+
+          const msgTime = Date.parse(message?.date);
+          if (Number.isFinite(replayMs) && Number.isFinite(msgTime)) {
+            return msgTime <= replayMs;
+          }
+          return true;
+        })
+        .map((message) => String(message.driver_number))
+    );
+  }, [raceControl, replayCursor]);
+
+  const effectiveSelectedPitEventId = useMemo(() => {
+    if (selectedPitEventId && visiblePitEvents.some((event) => event.id === selectedPitEventId)) {
+      return selectedPitEventId;
+    }
+    return activePitEvent?.id || null;
+  }, [selectedPitEventId, visiblePitEvents, activePitEvent]);
+
   const handleStartLive = () => {
     if (isConnected) toggleConnection();
     clearData();
     setStintsData({});
     setLapsData({});
     setPitData({});
+    setPitHotspot(null);
+    setSelectedPitEventId(null);
     setPositionData({});
     setRaceControl([]);
     setConfig((c) => ({
@@ -337,6 +470,8 @@ function App() {
     setStintsData({});
     setLapsData({});
     setPitData({});
+    setPitHotspot(null);
+    setSelectedPitEventId(null);
     setPositionData({});
     setRaceControl([]);
     setConfig((c) => ({
@@ -355,6 +490,8 @@ function App() {
     setStintsData({});
     setLapsData({});
     setPitData({});
+    setPitHotspot(null);
+    setSelectedPitEventId(null);
     setPositionData({});
     setRaceControl([]);
     setShowLanding(true);
@@ -434,7 +571,57 @@ function App() {
 
     const cursorMsRaw = replayCursor ? Date.parse(replayCursor) : NaN;
     const cursorMs = Number.isFinite(cursorMsRaw) ? cursorMsRaw : null;
+    const compareTimeMs = config.mode === 'live' ? Date.now() : cursorMs;
     const state = progressStateRef.current;
+
+    const officialPositionByDriver = {};
+    for (const [driverKey, history] of Object.entries(positionData || {})) {
+      if (!Array.isArray(history) || history.length === 0) continue;
+
+      let effective = null;
+      for (const entry of history) {
+        const entryMs = Date.parse(entry?.date);
+        if (!Number.isFinite(compareTimeMs) || !Number.isFinite(entryMs)) {
+          effective = entry;
+          continue;
+        }
+        if (entryMs <= compareTimeMs) effective = entry;
+        else break;
+      }
+
+      if (!effective) effective = history[0];
+      const officialPosition = Number(effective?.position);
+      if (Number.isFinite(officialPosition)) {
+        officialPositionByDriver[String(driverKey)] = officialPosition;
+      }
+    }
+
+    const officialLapByDriver = {};
+    for (const [driverKey, dLaps] of Object.entries(lapsData || {})) {
+      if (!Array.isArray(dLaps) || dLaps.length === 0) continue;
+
+      let officialLap = null;
+      for (const lapRow of dLaps) {
+        const startMs = Date.parse(lapRow?.date_start);
+        const lapNumber = Number(lapRow?.lap_number);
+        if (!Number.isFinite(lapNumber)) continue;
+
+        if (!Number.isFinite(compareTimeMs) || !Number.isFinite(startMs)) {
+          officialLap = Math.max(officialLap ?? 0, lapNumber - 1);
+          continue;
+        }
+
+        if (startMs <= compareTimeMs) {
+          officialLap = Math.max(officialLap ?? 0, lapNumber - 1);
+        } else {
+          break;
+        }
+      }
+
+      if (officialLap != null) {
+        officialLapByDriver[String(driverKey)] = officialLap;
+      }
+    }
     
     // We shouldn't mutate refs in a useMemo. Instead, we compute the
     // delta/actions we need to perform in a subsequent useEffect
@@ -505,44 +692,23 @@ function App() {
         }
       }
 
-      // If we seeked or have a large gap, resync lap from official data
-      if (dt === null || Math.abs(dt) > 5.0 || (config.mode === 'live' && Math.random() < 0.05)) {
-          const dLaps = lapsData[String(driverKey)] || [];
-          let hasOfficialLap = false;
-          let officialLap = 0;
-          
-          // Use cursorMs or current real time for live
-          const compareTimeMs = (config.mode === 'live') ? Date.now() : (cursorMs || 0);
-
-          for (const l of dLaps) {
-            if (l.date_start) {
-              const startMs = Date.parse(l.date_start);
-              if (startMs <= compareTimeMs) {
-                const potentialLap = l.lap_number - 1;
-                officialLap = Math.max(officialLap, potentialLap);
-                hasOfficialLap = true;
-              }
-            }
+      const officialLap = officialLapByDriver[String(driverKey)];
+      if (Number.isFinite(officialLap)) {
+        // Apply official sync but prevent jumping back on the exact crossing frame.
+        if (!(dt !== null && dt > 0 && lap > officialLap && (lap - officialLap) === 1)) {
+          lap = officialLap;
+        }
+      } else if (dt === null || Math.abs(dt) > 5.0) {
+        // Fallback only when official lap timing is unavailable.
+        if (prev.lap != null) {
+          if (dt !== null && dt > 0 && dt < 60.0) {
+            const rawDelta = progressRaw - prev.progress;
+            if (rawDelta < -trackModel.total * 0.3) lap += 1;
+          } else if (dt !== null && dt < 0 && dt > -60.0) {
+            const rawDelta = progressRaw - prev.progress;
+            if (rawDelta > trackModel.total * 0.3) lap -= 1;
           }
-
-          if (hasOfficialLap) {
-            // Apply official sync but prevent "jumping back" during minor jitter
-            if (dt !== null && dt > 0 && lap > officialLap && (lap - officialLap) === 1) {
-                // Keep our higher geometric lap if it just crossed and official data hasn't updated yet
-            } else {
-                lap = officialLap;
-            }
-          } else if (prev.lap != null) {
-              // FALLBACK: If API data is missing for this driver during a seek, 
-              // use a rough geometric heuristic to maintain continuity.
-              if (dt !== null && dt > 0 && dt < 60.0) {
-                  const rawDelta = progressRaw - prev.progress;
-                  if (rawDelta < -trackModel.total * 0.3) lap += 1;
-              } else if (dt !== null && dt < 0 && dt > -60.0) {
-                  const rawDelta = progressRaw - prev.progress;
-                  if (rawDelta > trackModel.total * 0.3) lap -= 1;
-              }
-          }
+        }
       }
 
       // Absolute geometric anchoring to prevent tracking drift
@@ -621,34 +787,26 @@ function App() {
       });
     }
 
-    // STABILIZED HYBRID SORTING
-    // 1. Primary: Lap count (Official anchored)
-    // 2. Secondary: Official Position (from positions endpoint)
-    // 3. Tertiary: Telemetry Progress (for real-time overtaking within a lap)
+    // Stable sorting anchored to the official timing feed.
+    // Telemetry only breaks ties when the official feed has not ranked the cars yet.
     
     rows.sort((a, b) => {
       if (a.isOut !== b.isOut) return a.isOut ? 1 : -1;
 
-      // Tier 1: Lap crossing is absolute
+      const posA = officialPositionByDriver[String(a.driverNumber)] ?? null;
+      const posB = officialPositionByDriver[String(b.driverNumber)] ?? null;
+
+      if (posA != null && posB != null && posA !== posB) {
+        return posA - posB;
+      }
+
+      if (posA != null && posB == null) return -1;
+      if (posA == null && posB != null) return 1;
+
       if (a.lap !== b.lap) return b.lap - a.lap;
 
-      const posA = positionData[String(a.driverNumber)]?.position || 99;
-      const posB = positionData[String(b.driverNumber)]?.position || 99;
-
-      // Tier 2: If official positions are available and distinct, use them as the anchor
-      // but allow telemetry to "negotiate" overtakes within a small buffer.
       const distDelta = b.unwrapped - a.unwrapped;
-      
-      // Hysteresis: only allow telemetry to swap if the distance lead is significant
-      // or if official positions are not currently providing a rank.
-      if (posA !== 99 && posB !== 99 && Math.abs(posA - posB) < 3) {
-          // If cars are officially close, trust telemetry more for the "local" battle
-          if (Math.abs(distDelta) > 15.0) return distDelta;
-          // Otherwise, stick to official rank to prevent flickering
-          return posA - posB;
-      }
-      
-      // Fallback: strictly geometric
+
       return distDelta;
     });
 
@@ -859,6 +1017,14 @@ function App() {
   const connectionLabel = config.mode === 'historical'
     ? (isPreparingReplay ? 'Preparing…' : (isConnected ? 'Pause' : 'Start'))
     : (isConnected ? 'Disconnect' : 'Connect');
+  const lapLabel = `Lap ${currentLap}${totalLaps ? `/${totalLaps}` : ''}`;
+  const nextTrackStyle = TRACK_STYLE_OPTIONS[(TRACK_STYLE_OPTIONS.indexOf(trackStyle) + 1) % TRACK_STYLE_OPTIONS.length];
+  const cycleTrackStyle = () => {
+    setTrackStyle((current) => {
+      const index = TRACK_STYLE_OPTIONS.indexOf(current);
+      return TRACK_STYLE_OPTIONS[(index + 1) % TRACK_STYLE_OPTIONS.length];
+    });
+  };
 
     return (
       <div className="minimal-shell">
@@ -873,7 +1039,7 @@ function App() {
             {' • '}
             {isPreparingReplay ? 'Preparing' : (isConnected ? 'Running' : 'Paused')}
             {' • '}
-            Lap {currentLap}
+            {lapLabel}
           </div>
         </div>
 
@@ -944,13 +1110,29 @@ function App() {
 
           {config.mode === 'historical' && (
             <button
-              className="minimal-btn"
+              className={`minimal-btn minimal-btn-toggle${showDriverLabels ? ' is-active' : ''}`}
               onClick={() => setShowDriverLabels((v) => !v)}
-              title="Toggle driver labels on map"
+              title={showDriverLabels ? 'Hide driver labels on map' : 'Show driver labels on map'}
             >
-              {showDriverLabels ? 'Labels On' : 'Labels Off'}
+              {showDriverLabels ? 'Hide Labels' : 'Show Labels'}
             </button>
           )}
+
+          <button
+            className={`minimal-btn minimal-btn-toggle${trackStyle !== 'plain' ? ' is-active' : ''}`}
+            onClick={cycleTrackStyle}
+            title={`Switch to ${TRACK_STYLE_TITLES[nextTrackStyle].toLowerCase()}`}
+          >
+            {TRACK_STYLE_LABELS[nextTrackStyle]}
+          </button>
+
+          <button
+            className={`minimal-btn minimal-btn-toggle${showTrackFps ? ' is-active' : ''}`}
+            onClick={() => setShowTrackFps((value) => !value)}
+            title={showTrackFps ? 'Hide track FPS overlay' : 'Show track FPS overlay'}
+          >
+            {showTrackFps ? 'Hide FPS' : 'Show FPS'}
+          </button>
 
           <button
             className="minimal-btn minimal-btn-primary"
@@ -970,16 +1152,20 @@ function App() {
               telemetry={telemetry}
               metadata={metadata}
               trackOutline={trackOutline}
+              pitHotspot={pitHotspot}
+              confirmedOutDriverNumbers={confirmedOutDriverNumbers}
               isRunning={isConnected}
               showLabels={showDriverLabels}
               selectedDriver={selectedDriver}
               compareDriver={compareDriver}
               hoveredDriver={hoveredDriver}
               activeRadioDriver={activeRadioDriver}
+              trackStyle={trackStyle}
+              showFps={showTrackFps}
             />
             {config.mode === 'historical' && (
               <div className="lap-counter-overlay">
-                LAP {currentLap}{totalLaps ? `/${totalLaps}` : ''}
+                {lapLabel.toUpperCase()}
               </div>
             )}
             {(config.mode === 'historical' || isConnected) && selectedDriver && (
@@ -995,6 +1181,18 @@ function App() {
                 positions={livePositions}
               />
             )}
+            <PitAnalyzer
+              pitEvents={visiblePitEvents}
+              selectedEventId={effectiveSelectedPitEventId}
+              manualSelectedEventId={selectedPitEventId}
+              activeEventId={activePitEvent?.id || null}
+              onSelectEvent={setSelectedPitEventId}
+              driverMeta={driverMetaByNumber}
+              trackOutline={trackOutline}
+              sessionKey={config.session_key === 'latest' ? raceInfo?.session?.session_key : config.session_key}
+              gmtOffset={raceInfo?.session?.gmt_offset}
+              pitHotspot={pitHotspot?.hotspot || null}
+            />
             <RadioPanel
               radioMessages={radioMessages}
               replayCursor={replayCursor}
@@ -1141,7 +1339,7 @@ function App() {
               )}
               <div className="lb-footnote">
                 {showDriverLabels
-                  ? 'Labels On — click disabled'
+                  ? 'Track labels enabled - click disabled'
                   : '⌘/Ctrl+Click to compare two drivers'
                 }
               </div>

@@ -37,6 +37,8 @@ app.add_middleware(
 import time as _time
 _api_cache = {}
 _CACHE_TTL = 300  # 5 minutes
+_pit_hotspot_cache = {}
+_PIT_HOTSPOT_TTL = 1800  # 30 minutes
 
 def cached_get(url: str, timeout: int = 15, retries: int = 3, force_refresh: bool = False):
     """Fetch from cache or make request. Returns parsed JSON with basic 429 retry handling."""
@@ -201,7 +203,9 @@ def get_pit(session_key: int = 9158):
                 continue
             by_driver.setdefault(dn, []).append({
                 "lap_number": p.get("lap_number"),
+                "lane_duration": p.get("lane_duration"),
                 "pit_duration": p.get("pit_duration"),
+                "stop_duration": p.get("stop_duration"),
                 "date": p.get("date"),
             })
         return {"session_key": session_key, "pit_stops": by_driver}
@@ -270,6 +274,22 @@ def get_telemetry_window(session_key: int, start: str, end: str):
     except Exception as e:
         logger.error(f"Failed to fetch telemetry window: {e}")
         return {"error": str(e), "packets": []}
+
+
+@app.get("/pit-hotspot")
+def get_pit_hotspot(session_key: int = 9158, refresh: bool = False):
+    """Infer a session-level pit hotspot from telemetry around known pit-stop timestamps."""
+    try:
+        return _build_pit_hotspot(session_key=int(session_key), force_refresh=bool(refresh))
+    except Exception as e:
+        logger.error(f"Failed to build pit hotspot: {e}")
+        return {
+            "error": str(e),
+            "session_key": int(session_key),
+            "hotspot": None,
+            "sample_points": [],
+            "num_stops": 0,
+        }
 
 
 @app.get("/race-info")
@@ -482,6 +502,117 @@ def _fetch_location_window(session_key: int, start_dt: datetime, end_dt: datetim
                 continue
             raise
     raise last_error if last_error else RuntimeError("Failed to fetch location window")
+
+
+def _fetch_pit_rows(session_key: int) -> list[dict]:
+    url = f"https://api.openf1.org/v1/pit?session_key={session_key}"
+    raw = cached_get(url, timeout=10)
+    return raw if isinstance(raw, list) else []
+
+
+def _collect_stop_window_points(session_key: int, driver_number: int, stop_dt: datetime) -> list[dict]:
+    # The pit timestamp is near the stop event, so a tight location window keeps the hotspot localized.
+    for seconds in (2, 4, 6):
+        start_dt = stop_dt - timedelta(seconds=seconds)
+        end_dt = stop_dt + timedelta(seconds=seconds)
+        try:
+            rows = _fetch_location_window(session_key, start_dt, end_dt)
+        except Exception as e:
+            logger.warning(
+                f"Pit hotspot location fetch failed for session={session_key}, driver={driver_number}: {e}"
+            )
+            return []
+
+        points = []
+        for row in rows:
+            if int(row.get("driver_number", -1)) != int(driver_number):
+                continue
+            x = row.get("x")
+            y = row.get("y")
+            if x is None or y is None:
+                continue
+            try:
+                xf = float(x)
+                yf = float(y)
+            except Exception:
+                continue
+            if not np.isfinite(xf) or not np.isfinite(yf) or (xf == 0.0 and yf == 0.0):
+                continue
+            points.append({"x": xf, "y": yf, "date": row.get("date")})
+        if points:
+            return points
+    return []
+
+
+def _build_pit_hotspot(session_key: int, force_refresh: bool = False) -> dict:
+    cache_key = int(session_key)
+    now = _time.time()
+    if not force_refresh and cache_key in _pit_hotspot_cache:
+        cached, ts = _pit_hotspot_cache[cache_key]
+        if now - ts < _PIT_HOTSPOT_TTL:
+            return cached
+
+    pit_rows = _fetch_pit_rows(session_key)
+    # Sort, skip lap-1 standing-start events
+    valid_stops = sorted(
+        [s for s in pit_rows if int(s.get("lap_number") or 0) > 1 and s.get("date")],
+        key=lambda s: s.get("date", ""),
+    )
+    num_stops = len(valid_stops)
+    if not valid_stops:
+        result = {"session_key": int(session_key), "hotspot": None, "sample_points": [], "num_stops": 0}
+        _pit_hotspot_cache[cache_key] = (result, now)
+        return result
+
+    # Sample at most 3 unique drivers to minimise API calls (1-3 instead of N).
+    collected = []
+    seen_drivers: set = set()
+    for stop in valid_stops:
+        driver_number = stop.get("driver_number")
+        if driver_number in seen_drivers or len(seen_drivers) >= 3:
+            if len(collected) >= 12:
+                break
+            continue
+        stop_dt = _parse_iso_datetime(stop.get("date"))
+        if stop_dt is None:
+            continue
+        points = _collect_stop_window_points(int(session_key), int(driver_number), stop_dt)
+        if points:
+            seen_drivers.add(driver_number)
+            collected.extend(points)
+
+    if not collected:
+        result = {"session_key": int(session_key), "hotspot": None, "sample_points": [], "num_stops": num_stops}
+        _pit_hotspot_cache[cache_key] = (result, now)
+        return result
+
+    xs = np.array([p["x"] for p in collected], dtype=np.float64)
+    ys = np.array([p["y"] for p in collected], dtype=np.float64)
+    center_x = float(np.median(xs))
+    center_y = float(np.median(ys))
+    distances = np.sqrt((xs - center_x) ** 2 + (ys - center_y) ** 2)
+    # Tight radius – pit lane is compact
+    radius = float(np.quantile(distances, 0.85) * 1.1) if distances.size else 0.0
+    radius = max(radius, 80.0)
+
+    # All collected points as sample_points so the frontend can draw the scatter
+    sample_points = [
+        {"x": round(p["x"], 2), "y": round(p["y"], 2)}
+        for p in collected
+    ]
+
+    result = {
+        "session_key": int(session_key),
+        "hotspot": {
+            "x": round(center_x, 2),
+            "y": round(center_y, 2),
+            "radius": round(radius, 2),
+        },
+        "sample_points": sample_points,
+        "num_stops": num_stops,
+    }
+    _pit_hotspot_cache[cache_key] = (result, now)
+    return result
 
 
 def _extract_location_points(
