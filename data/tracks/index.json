@@ -1,0 +1,122 @@
+{
+  "6": {
+    "filename": "circuit_6.json",
+    "name": "Autodromo Enzo e Dino Ferrari",
+    "location": "Imola"
+  },
+  "7": {
+    "filename": "circuit_7.json",
+    "name": "Circuit de Spa-Francorchamps",
+    "location": "Spa Francorchamps"
+  },
+  "10": {
+    "filename": "circuit_10.json",
+    "name": "Albert Park Circuit",
+    "location": "Melbourne"
+  },
+  "149": {
+    "filename": "circuit_149.json",
+    "name": "Jeddah Corniche Circuit",
+    "location": "Jeddah"
+  },
+  "70": {
+    "filename": "circuit_70.json",
+    "name": "Yas Marina Circuit",
+    "location": "Yas Marina"
+  },
+  "144": {
+    "filename": "circuit_144.json",
+    "name": "Baku City Circuit",
+    "location": "Baku"
+  },
+  "46": {
+    "filename": "circuit_46.json",
+    "name": "Suzuka International Racing Course",
+    "location": "Suzuka"
+  },
+  "152": {
+    "filename": "circuit_152.json",
+    "name": "Las Vegas Street Circuit",
+    "location": "Las Vegas"
+  },
+  "2": {
+    "filename": "circuit_2.json",
+    "name": "Silverstone Circuit",
+    "location": "Silverstone"
+  },
+  "151": {
+    "filename": "circuit_151.json",
+    "name": "Miami International Autodrome",
+    "location": "Miami"
+  },
+  "49": {
+    "filename": "circuit_49.json",
+    "name": "Shanghai International Circuit",
+    "location": "Shanghai"
+  },
+  "65": {
+    "filename": "circuit_65.json",
+    "name": "Aut\u00f3dromo Hermanos Rodr\u00edguez",
+    "location": "Mexico City"
+  },
+  "150": {
+    "filename": "circuit_150.json",
+    "name": "Losail International Circuit",
+    "location": "Lusail"
+  },
+  "22": {
+    "filename": "circuit_22.json",
+    "name": "Circuit de Monaco",
+    "location": "Monaco"
+  },
+  "63": {
+    "filename": "circuit_63.json",
+    "name": "Bahrain International Circuit",
+    "location": "Sakhir"
+  },
+  "14": {
+    "filename": "circuit_14.json",
+    "name": "Aut\u00f3dromo Jos\u00e9 Carlos Pace - Interlagos",
+    "location": "Sao Paulo"
+  },
+  "4": {
+    "filename": "circuit_4.json",
+    "name": "Hungaroring",
+    "location": "Budapest"
+  },
+  "55": {
+    "filename": "circuit_55.json",
+    "name": "Circuit Zandvoort",
+    "location": "Zandvoort"
+  },
+  "39": {
+    "filename": "circuit_39.json",
+    "name": "Autodromo Nazionale Monza",
+    "location": "Monza"
+  },
+  "15": {
+    "filename": "circuit_15.json",
+    "name": "Circuit de Barcelona-Catalunya",
+    "location": "Barcelona"
+  },
+  "9": {
+    "filename": "circuit_9.json",
+    "name": "Circuit of the Americas",
+    "location": "Austin"
+  },
+  "19": {
+    "filename": "circuit_19.json",
+    "name": "Red Bull Ring",
+    "location": "Spielberg"
+  },
+  "61": {
+    "filename": "circuit_61.json",
+    "name": "Marina Bay Street Circuit",
+    "location": "Singapore"
+  },
+  "23": {
+    "filename": "circuit_23.json",
+    "name": "Circuit Gilles-Villeneuve",
+    "location": "Montreal"
+  }
+}

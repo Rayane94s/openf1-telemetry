@@ -1,0 +1,183 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+:root {
+  /* ── Core Palette ── */
+  --bg-primary: #0a0a0f;
+  --bg-secondary: #0e0e15;
+  --bg-panel: rgba(12, 12, 18, 0.95);
+  --bg-card: rgba(255, 255, 255, 0.03);
+  --bg-card-hover: rgba(255, 255, 255, 0.06);
+  --bg-blur: 20px;
+
+  /* ── Text ── */
+  --text-main: #f0f0f5;
+  --text-muted: #6b7280;
+  --text-dim: #4b5563;
+  --text-accent: #38bdf8;
+
+  /* ── Borders ── */
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-focus: rgba(56, 189, 248, 0.5);
+
+  /* ── Alerts ── */
+  --alert-critical: #ef4444;
+  --alert-warning: #f59e0b;
+  --alert-info: #3b82f6;
+
+  /* ── F1 Brand ── */
+  --f1-red: #e10600;
+  --f1-red-glow: rgba(225, 6, 0, 0.4);
+
+  /* ── Sector Colors ── */
+  --sector-purple: #a855f7;
+  --sector-green: #22c55e;
+  --sector-yellow: #eab308;
+
+  /* ── Tire Colors ── */
+  --tire-soft: #ef4444;
+  --tire-medium: #eab308;
+  --tire-hard: #f0f0f5;
+  --tire-inter: #22c55e;
+  --tire-wet: #3b82f6;
+
+  /* ── DRS ── */
+  --drs-active: #22c55e;
+  --drs-inactive: #374151;
+
+  /* ── Spacing ── */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+
+  /* ── Radius ── */
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  /* ── Layout ── */
+  --tower-width: 280px;
+  --detail-width: 340px;
+  --session-bar-height: 48px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Outfit', -apple-system, sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-main);
+  line-height: 1.5;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Monospace for data values ── */
+.mono {
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Glassmorphism ── */
+.glass-panel {
+  background: var(--bg-panel);
+  backdrop-filter: blur(var(--bg-blur));
+  -webkit-backdrop-filter: blur(var(--bg-blur));
+  border: 1px solid var(--border-subtle);
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ── Pulse animation ── */
+@keyframes pulse-glow {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.pulse {
+  animation: pulse-glow 1.5s ease-in-out infinite;
+}
+
+/* ── Slide-in animation ── */
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── Buttons ── */
+.btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  color: white;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 500;
+  font-size: 0.82rem;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.btn.primary {
+  background: var(--f1-red);
+  border-color: #ff3333;
+}
+
+.btn.primary:hover {
+  background: #ff1a1a;
+  box-shadow: 0 0 20px var(--f1-red-glow);
+}

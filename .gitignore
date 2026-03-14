@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Node
+node_modules/
+dist/
+.eslintcache
+
+# Logs
+*.log
+
+# Data/Temp
+data/computed_replay/
+temp_*.json
+*.pkl
+
+# OS
+.DS_Store

@@ -1,0 +1,218 @@
+.landing-container {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+    overflow: hidden;
+    --bg-deep: #1a1a1a;
+    background-color: var(--bg-deep);
+    /* Uses App index.css variable */
+    font-family: 'Inter', sans-serif;
+    color: var(--text-main);
+    /* Lighter background for debugging */
+    background: linear-gradient(135deg, #1a1a24 0%, #2a2a35 100%);
+}
+
+.landing-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: radial-gradient(circle at 50% 10%, rgba(220, 38, 38, 0.1) 0%, transparent 60%);
+    pointer-events: none;
+}
+
+.landing-content {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem;
+}
+
+.landing-header {
+    margin-bottom: 3rem;
+    text-align: center;
+}
+
+.logo-area h1 {
+    font-size: 3.5rem;
+    font-weight: 900;
+    letter-spacing: -0.05em;
+    margin: 0;
+    text-transform: uppercase;
+}
+
+.logo-area span {
+    color: var(--f1-red, #dc2626);
+}
+
+.tagline {
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 0.5rem;
+}
+
+.landing-main {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: stretch;
+    gap: 2rem;
+    flex: 1;
+}
+
+@media (max-width: 768px) {
+    .landing-main {
+        flex-direction: column;
+    }
+}
+
+.landing-card {
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: var(--radius-lg, 16px);
+    padding: 2rem;
+    flex: 1;
+    max-width: 500px;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.landing-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.live-card {
+    border-top: 3px solid var(--f1-red, #dc2626);
+}
+
+.replay-card {
+    border-top: 3px solid #3b82f6;
+    /* Blue accent for replay */
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+}
+
+.card-header .icon {
+    color: var(--text-accent);
+}
+
+.live-card .card-header .icon {
+    color: var(--f1-red, #dc2626);
+}
+
+.pulse {
+    animation: pulser 2s infinite;
+}
+
+@keyframes pulser {
+    0% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
+    }
+
+    100% {
+        opacity: 1;
+    }
+}
+
+.card-header h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.status-text {
+    color: var(--text-muted);
+    margin-bottom: auto;
+    min-height: 4rem;
+}
+
+.controls-group {
+    gap: 1.25rem;
+}
+
+.control-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.control-item label {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-subtle);
+    font-weight: 600;
+}
+
+.control-item select {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-subtle);
+    color: white;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-sm);
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 0.2s;
+    cursor: pointer;
+}
+
+.control-item select:focus {
+    border-color: #3b82f6;
+}
+
+.control-item select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+
+.btn.glass {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    justify-content: center;
+    padding: 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn.glass:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.btn.full-width {
+    width: 100%;
+}
